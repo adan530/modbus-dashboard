@@ -1,0 +1,283 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@using ModbusDashboard.Services
+@inject DeviceManager Manager
+@implements IDisposable
+
+<PageTitle>Modbus Dashboard</PageTitle>
+
+<header class="topbar">
+    <div>
+        <h1>Modbus Dashboard</h1>
+        <p class="muted">Live register values from Modbus TCP devices</p>
+    </div>
+</header>
+
+<div class="layout">
+    <aside class="sidebar">
+        <section class="card">
+            <h2>Devices</h2>
+            @if (devices.Count == 0)
+            {
+                <p class="muted">No devices yet. Add one below.</p>
+            }
+            <ul class="device-list">
+                @foreach (var d in devices)
+                {
+                    <li>
+                        <button type="button" class="device-item @(d.Id == selected?.Id ? "active" : "")" @onclick="() => Select(d)">
+                            <span class="dot @StatusClass(d.Status)" aria-hidden="true"></span>
+                            <span class="device-name">@d.Config.Name</span>
+                            <span class="muted small">@d.Config.Host:@d.Config.Port</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        <section class="card">
+            <h2>Add device</h2>
+            <form class="form" @onsubmit="AddDevice">
+                <label>Name <input @bind="form.Name" required /></label>
+                <div class="row">
+                    <label>Host / IP <input @bind="form.Host" required /></label>
+                    <label class="narrow">Port <input type="number" min="1" max="65535" @bind="form.Port" /></label>
+                </div>
+                <div class="row">
+                    <label class="narrow">Unit ID <input type="number" min="0" max="255" @bind="form.UnitId" /></label>
+                    <label>Registers
+                        <select @bind="form.RegisterType">
+                            <option value="@RegisterType.Holding">Holding (4xxxx)</option>
+                            <option value="@RegisterType.Input">Input (3xxxx)</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="row">
+                    <label class="narrow">Start offset <input type="number" min="0" max="65535" @bind="form.Start" /></label>
+                    <label class="narrow">Count <input type="number" min="1" max="125" @bind="form.Count" /></label>
+                    <label class="narrow">Poll (ms) <input type="number" min="200" max="60000" step="100" @bind="form.Interval" /></label>
+                </div>
+                @if (formError is not null)
+                {
+                    <p class="error" role="alert">@formError</p>
+                }
+                <button type="submit" class="primary">Add and start polling</button>
+            </form>
+        </section>
+    </aside>
+
+    <main class="main">
+        @if (selected is null)
+        {
+            <section class="card empty"><p class="muted">Select or add a device to see its registers.</p></section>
+        }
+        else
+        {
+            var d = selected;
+            <section class="card">
+                <div class="device-header">
+                    <div>
+                        <h2>@d.Config.Name</h2>
+                        <p class="muted small">
+                            @d.Config.Host:@d.Config.Port · unit @d.Config.UnitId ·
+                            @(d.Config.RegisterType == RegisterType.Holding ? "holding" : "input") registers
+                            @d.DisplayAddress(0)–@d.DisplayAddress(d.Config.Count - 1) ·
+                            every @d.Config.PollIntervalMs ms
+                        </p>
+                    </div>
+                    <div class="header-actions">
+                        <span class="badge @StatusClass(d.Status)">@d.Status</span>
+                        <button type="button" class="ghost" @onclick="() => Remove(d)">Remove</button>
+                    </div>
+                </div>
+
+                @if (d.LastError is not null)
+                {
+                    <p class="error" role="alert">@d.LastError</p>
+                }
+
+                <table class="registers">
+                    <thead>
+                        <tr><th>Register</th><th>Name</th><th class="num">Raw</th><th class="num">Value</th></tr>
+                    </thead>
+                    <tbody>
+                        @for (int i = 0; i < d.Values.Length; i++)
+                        {
+                            var offset = i;
+                            var label = d.Label(offset);
+                            <tr class="@(offset == chartOffset ? "selected" : "")" @onclick="() => chartOffset = offset">
+                                <td class="mono">@d.DisplayAddress(offset)</td>
+                                <td>@(label?.Name ?? "—")</td>
+                                <td class="num mono">@d.Values[offset]</td>
+                                <td class="num">@FormatValue(d.Values[offset], label)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <p class="muted small">
+                    @(d.LastUpdated is { } t ? $"Updated {t:HH:mm:ss}" : "Waiting for first reading…") · click a row to chart it
+                </p>
+            </section>
+
+            <div class="two-col">
+                <section class="card">
+                    @{ var chartLabel = d.Label(chartOffset); }
+                    <h3>@(chartLabel?.Name ?? $"Register {d.DisplayAddress(chartOffset)}") · last 2 minutes</h3>
+                    <LineChart Samples="d.GetHistory(chartOffset)" Scale="@(chartLabel?.Scale ?? 1)" Unit="@(chartLabel?.Unit ?? "")" />
+                </section>
+
+                <section class="card">
+                    <h3>Write a register</h3>
+                    @if (d.Config.RegisterType != RegisterType.Holding)
+                    {
+                        <p class="muted">Input registers are read-only. Add the device with holding registers to write values.</p>
+                    }
+                    else
+                    {
+                        <form class="form" @onsubmit="() => Write(d)">
+                            <label>Register
+                                <select @bind="writeOffset">
+                                    @for (int i = 0; i < d.Config.Count; i++)
+                                    {
+                                        var o = i;
+                                        <option value="@o">@d.DisplayAddress(o) @(d.Label(o)?.Name is { } n ? $"· {n}" : "")</option>
+                                    }
+                                </select>
+                            </label>
+                            <label>New raw value (0–65535) <input type="number" min="0" max="65535" @bind="writeValue" /></label>
+                            @if (d.Label(writeOffset) is { Scale: not 1 } wl)
+                            {
+                                <p class="muted small">= @((writeValue * wl.Scale).ToString("0.##")) @wl.Unit</p>
+                            }
+                            <button type="submit" class="primary" disabled="@writing">@(writing ? "Writing…" : "Write")</button>
+                            @if (writeMessage is not null)
+                            {
+                                <p class="@(writeOk ? "ok" : "error")" role="status">@writeMessage</p>
+                            }
+                        </form>
+                    }
+                </section>
+            </div>
+        }
+    </main>
+</div>
+
+@code {
+    List<Device> devices = new();
+    Device? selected;
+    int chartOffset;
+
+    NewDeviceForm form = new();
+    string? formError;
+
+    int writeOffset = 9;
+    int writeValue = 720;
+    bool writing;
+    bool writeOk;
+    string? writeMessage;
+
+    protected override void OnInitialized()
+    {
+        Refresh();
+        Manager.Changed += OnChanged;
+    }
+
+    void OnChanged() => InvokeAsync(() => { Refresh(); StateHasChanged(); });
+
+    void Refresh()
+    {
+        devices = Manager.Devices.ToList();
+        if (selected is null || !devices.Contains(selected))
+            selected = devices.FirstOrDefault();
+    }
+
+    void Select(Device d)
+    {
+        selected = d;
+        chartOffset = 0;
+        writeOffset = 0;
+        writeMessage = null;
+    }
+
+    void AddDevice()
+    {
+        formError = form.Validate();
+        if (formError is not null) return;
+        var device = Manager.Add(form.ToConfig());
+        Select(device);
+        Refresh();
+        form = new NewDeviceForm();
+    }
+
+    async Task Remove(Device d)
+    {
+        await Manager.RemoveAsync(d.Id);
+        selected = null;
+        Refresh();
+    }
+
+    async Task Write(Device d)
+    {
+        writing = true;
+        writeMessage = null;
+        try
+        {
+            if (writeValue is < 0 or > 65535) throw new InvalidOperationException("Value must be 0–65535.");
+            var address = (ushort)(d.Config.StartAddress + writeOffset);
+            await Manager.WriteRegisterAsync(d.Id, address, (ushort)writeValue);
+            writeOk = true;
+            writeMessage = $"Wrote {writeValue} to {d.DisplayAddress(writeOffset)}.";
+        }
+        catch (Exception ex)
+        {
+            writeOk = false;
+            writeMessage = ex.Message;
+        }
+        finally
+        {
+            writing = false;
+        }
+    }
+
+    static string FormatValue(ushort raw, RegisterLabel? label) =>
+        label is null ? raw.ToString() : $"{(raw * label.Scale).ToString(label.Scale < 1 ? "0.0#" : "0")} {label.Unit}".Trim();
+
+    static string StatusClass(DeviceStatus s) => s switch
+    {
+        DeviceStatus.Online => "online",
+        DeviceStatus.Error => "error-state",
+        _ => "pending"
+    };
+
+    public void Dispose() => Manager.Changed -= OnChanged;
+
+    sealed class NewDeviceForm
+    {
+        public string Name { get; set; } = "";
+        public string Host { get; set; } = "";
+        public int Port { get; set; } = 502;
+        public int UnitId { get; set; } = 1;
+        public RegisterType RegisterType { get; set; } = RegisterType.Holding;
+        public int Start { get; set; }
+        public int Count { get; set; } = 10;
+        public int Interval { get; set; } = 1000;
+
+        public string? Validate()
+        {
+            if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Host)) return "Name and host are required.";
+            if (Port is < 1 or > 65535) return "Port must be 1–65535.";
+            if (UnitId is < 0 or > 255) return "Unit ID must be 0–255.";
+            if (Start is < 0 or > 65535) return "Start offset must be 0–65535.";
+            if (Count is < 1 or > 125) return "Count must be 1–125.";
+            if (Start + Count > 65536) return "Start offset plus count goes past register 65535.";
+            if (Interval is < 200 or > 60000) return "Poll interval must be 200–60000 ms.";
+            return null;
+        }
+
+        public DeviceConfig ToConfig() => new()
+        {
+            Name = Name.Trim(), Host = Host.Trim(), Port = Port, UnitId = (byte)UnitId,
+            RegisterType = RegisterType, StartAddress = (ushort)Start, Count = (ushort)Count, PollIntervalMs = Interval
+        };
+    }
+}

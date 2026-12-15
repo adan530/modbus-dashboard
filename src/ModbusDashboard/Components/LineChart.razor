@@ -1,0 +1,61 @@
+@using ModbusDashboard.Services
+@using System.Globalization
+
+@if (Samples.Count < 2)
+{
+    <p class="muted chart-empty">Collecting data…</p>
+}
+else
+{
+    <svg class="chart" viewBox="0 0 @W @H" role="img" aria-label="Line chart of the selected register over time">
+        <line x1="@Pad" y1="@(H - Pad)" x2="@(W - Pad)" y2="@(H - Pad)" class="axis" />
+        <line x1="@Pad" y1="@Pad" x2="@(W - Pad)" y2="@Pad" class="grid" />
+        <line x1="@Pad" y1="@(H / 2)" x2="@(W - Pad)" y2="@(H / 2)" class="grid" />
+        <text x="@(Pad - 6)" y="@(Pad + 4)" class="tick" text-anchor="end">@Fmt(max)</text>
+        <text x="@(Pad - 6)" y="@(H / 2 + 4)" class="tick" text-anchor="end">@Fmt((max + min) / 2)</text>
+        <text x="@(Pad - 6)" y="@(H - Pad + 4)" class="tick" text-anchor="end">@Fmt(min)</text>
+        <text x="@Pad" y="@(H - 6)" class="tick">@Samples[0].Time.ToString("HH:mm:ss")</text>
+        <text x="@(W - Pad)" y="@(H - 6)" class="tick" text-anchor="end">@Samples[^1].Time.ToString("HH:mm:ss")</text>
+        <polyline points="@points" class="line" />
+        <circle cx="@lastX" cy="@lastY" r="4" class="last" />
+    </svg>
+    <p class="chart-current">Now: <strong>@Fmt(Samples[^1].Value * Scale) @Unit</strong></p>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Sample> Samples { get; set; } = [];
+    [Parameter] public double Scale { get; set; } = 1;
+    [Parameter] public string Unit { get; set; } = "";
+
+    const double W = 600, H = 220, Pad = 48;
+    double min, max, lastX, lastY;
+    string points = "";
+
+    protected override void OnParametersSet()
+    {
+        if (Samples.Count < 2) return;
+        var values = Samples.Select(s => s.Value * Scale).ToArray();
+        min = values.Min();
+        max = values.Max();
+        if (max - min < 1e-9) { max += 1; min -= 1; }
+        var pad = (max - min) * 0.1;
+        min -= pad;
+        max += pad;
+
+        var t0 = Samples[0].Time;
+        var span = Math.Max(1, (Samples[^1].Time - t0).TotalSeconds);
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < values.Length; i++)
+        {
+            double x = Pad + (Samples[i].Time - t0).TotalSeconds / span * (W - 2 * Pad);
+            double y = H - Pad - (values[i] - min) / (max - min) * (H - 2 * Pad);
+            sb.Append(x.ToString("0.#", CultureInfo.InvariantCulture)).Append(',')
+              .Append(y.ToString("0.#", CultureInfo.InvariantCulture)).Append(' ');
+            lastX = x;
+            lastY = y;
+        }
+        points = sb.ToString();
+    }
+
+    string Fmt(double v) => Scale < 1 ? v.ToString("0.0#") : v.ToString("0");
+}
