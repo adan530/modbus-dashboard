@@ -73,3 +73,7 @@ docker-compose.yml     Runs both services
 The default device and register labels live in `src/ModbusDashboard/appsettings.json`
 under `Modbus:DefaultDevice`. Override them with environment variables, for example
 `Modbus__DefaultDevice__Host=192.168.1.50`.
+
+## Related
+
+[Modbus Toolkit](https://modbus-toolkit.pages.dev/): a free [CRC-16 calculator](https://modbus-toolkit.pages.dev/modbus-crc) and [register converter](https://modbus-toolkit.pages.dev/modbus-register-converter).
