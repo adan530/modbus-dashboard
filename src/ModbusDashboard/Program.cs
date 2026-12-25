@@ -7,6 +7,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddSingleton<DeviceManager>();
+builder.Services.AddHttpClient<AskService>(http => http.Timeout = TimeSpan.FromSeconds(90));
 
 var app = builder.Build();
 

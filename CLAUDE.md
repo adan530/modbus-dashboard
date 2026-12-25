@@ -11,6 +11,7 @@ Portfolio project for freelance clients. Shows: industrial protocols (Modbus TCP
 ## Layout
 - `src/ModbusDashboard`: web app. `Services/ModbusTcpClient.cs` (FC 03/04/06),
   `Services/DeviceManager.cs` (polling, history, writes), `Components/Pages/Home.razor`,
+  `Services/DeviceSnapshot.cs` + `Services/AskService.cs` + `Components/AskPanel.razor` (AI questions, read-only),
   `Components/LineChart.razor` (SVG chart)
 - `src/ModbusSimulator`: console Modbus TCP server on port 5020 (FC 03/04/06/16)
 

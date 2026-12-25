@@ -154,6 +154,24 @@ button.ghost {
 }
 button.ghost:hover { color: var(--text); }
 
+.ask { display: flex; gap: 10px; }
+.ask input {
+    flex: 1;
+    min-width: 0;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font: inherit;
+}
+.ask input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.asked { margin: 16px 0 0; }
+.answer { margin: 4px 0 10px; line-height: 1.55; white-space: pre-wrap; max-width: 75ch; }
+details summary { cursor: pointer; }
+details pre { white-space: pre-wrap; background: var(--bg); border-radius: 8px; padding: 12px; margin: 8px 0 0; }
+
 .error { color: var(--bad); margin: 8px 0 0; }
 .ok { color: var(--ok); margin: 0; }
 

@@ -17,6 +17,8 @@ runs on any laptop with **no hardware**.
 - **Robust polling**: each device polls on its own interval, shows clear errors when a device
   is unreachable, and reconnects by itself when it comes back
 - **Writing setpoints**: change a holding register from the browser and watch the process respond
+- **AI integration**: ask a question in plain English and get an answer based on
+  the live readings, using a local model or any OpenAI-compatible service
 - **Deployment**: one `docker compose up` starts the simulator and the dashboard
 
 ## Run it
@@ -45,6 +47,38 @@ Open http://localhost:8080. Press Ctrl+C to stop.
    The water temperature climbs toward the new setpoint and the pump speeds up.
 4. Add your own device with **Add device**: host or IP, port (usually 502), unit ID and register range.
 
+## Ask about a device (AI)
+
+![AI answer about a temperature rise](docs/screenshot-ai.png)
+
+The dashboard works without this. To try it for free, with nothing sent off your computer:
+
+1. Install [Ollama](https://ollama.com) and run `ollama pull llama3.2`.
+2. Start the dashboard, change the setpoint, wait 30 seconds, and ask
+   *Why did the water temperature change?*
+
+How it works:
+
+- The app works out the facts itself: trends, what changed and when, and the likely reason
+  (a setpoint in the same unit that was moved the same way). Small models are unreliable
+  at arithmetic and invent causes, so the model only puts these facts into words.
+- When the readings don't show a reason, the answer says so.
+- **Readings the AI was given** under each answer shows exactly what was sent.
+- The AI has no way to write to a device.
+
+To use another OpenAI-compatible service, set these environment variables. The readings
+you ask about are then sent to that service. Never put the key in `appsettings.json`.
+
+```
+AI__BaseUrl=https://api.openai.com/v1
+AI__Model=<model name>
+AI__ApiKey=<your key>
+```
+
+If a service rejects `temperature`, remove `Temperature` from `appsettings.json`.
+
+With Docker, use `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY` instead.
+
 ## Simulator registers
 
 | Register | Meaning | Scale | Writable |
@@ -62,6 +96,8 @@ Open http://localhost:8080. Press Ctrl+C to stop.
 src/ModbusDashboard/   Blazor Server web app
   Services/ModbusTcpClient.cs   Modbus TCP client (FC 03, 04, 06)
   Services/DeviceManager.cs     Per-device polling, history, writes
+  Services/DeviceSnapshot.cs    Turns readings into short facts for the AI
+  Services/AskService.cs        Sends the question and facts to the AI
   Components/Pages/Home.razor   Dashboard page
   Components/LineChart.razor    Dependency-free SVG chart
 src/ModbusSimulator/   Console app: Modbus TCP server with simulated process values

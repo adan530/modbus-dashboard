@@ -14,5 +14,11 @@ services:
       - "8080:8080"
     environment:
       - Modbus__DefaultDevice__Host=simulator
+      # Ollama running on the host by default. Set these in the shell or a .env file to change it.
+      - AI__BaseUrl=${AI_BASE_URL:-http://host.docker.internal:11434/v1}
+      - AI__Model=${AI_MODEL:-llama3.2}
+      - AI__ApiKey=${AI_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - simulator

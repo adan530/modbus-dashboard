@@ -1,0 +1,77 @@
+@using ModbusDashboard.Services
+@inject AskService Ai
+@implements IDisposable
+
+<section class="card">
+    <h3>Ask about this device</h3>
+    <form class="ask" @onsubmit="() => Ask(question)">
+        <input @bind="question" maxlength="@AskService.MaxQuestionLength" aria-label="Your question"
+               placeholder="Why did the water temperature change?" />
+        <button type="submit" class="primary" disabled="@busy">@(busy ? "Thinking…" : "Ask")</button>
+    </form>
+    <div class="suggestions">
+        @foreach (var s in Suggestions)
+        {
+            <button type="button" class="ghost" disabled="@busy" @onclick="() => Ask(s)">@s</button>
+        }
+    </div>
+
+    <div aria-live="polite">
+        @if (error is not null)
+        {
+            <p class="error">@error</p>
+        }
+        @if (answer is not null)
+        {
+            <p class="muted small asked">@asked</p>
+            <p class="answer">@answer.Text</p>
+            <details class="small">
+                <summary class="muted">Readings the AI was given</summary>
+                <pre class="mono">@answer.Facts</pre>
+            </details>
+        }
+    </div>
+    <p class="muted small">AI can be wrong, so check the readings before you act. It can't write to the device.</p>
+</section>
+
+@code {
+    static readonly string[] Suggestions =
+        ["Give me a short summary", "What changed in the last 2 minutes?", "Is anything rising or falling?"];
+
+    [Parameter, EditorRequired] public Device Device { get; set; } = default!;
+
+    readonly CancellationTokenSource cts = new();
+    string question = "";
+    string asked = "";
+    bool busy;
+    Answer? answer;
+    string? error;
+
+    async Task Ask(string text)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        answer = null;
+        asked = question = text;
+        try
+        {
+            answer = await Ai.AskAsync(Device, text, cts.Token);
+        }
+        catch (OperationCanceledException) { } // the panel was closed
+        catch (InvalidOperationException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        cts.Cancel();
+        cts.Dispose();
+    }
+}
