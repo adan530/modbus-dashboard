@@ -105,9 +105,10 @@
                         {
                             var offset = i;
                             var label = d.Label(offset);
-                            <tr class="@(offset == chartOffset ? "selected" : "")" @onclick="() => chartOffset = offset">
+                            var warning = label?.Warning(d.Values[offset]);
+                            <tr class="@(offset == chartOffset ? "selected" : "") @(warning is null ? "" : "alarm")" @onclick="() => chartOffset = offset">
                                 <td class="mono">@d.DisplayAddress(offset)</td>
-                                <td>@(label?.Name ?? "—")</td>
+                                <td>@(label?.Name ?? "—") @if (warning is not null) { <span class="alarm-text">⚠ @warning</span> }</td>
                                 <td class="num mono">@d.Values[offset]</td>
                                 <td class="num">@FormatValue(d.Values[offset], label)</td>
                             </tr>

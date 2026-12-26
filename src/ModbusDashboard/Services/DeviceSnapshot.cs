@@ -29,8 +29,11 @@ public static class DeviceSnapshot
         var text = new StringBuilder();
         text.AppendLine($"Device: {device.Config.Name}, {device.Status}, last reading {device.LastUpdated?.ToString("HH:mm:ss") ?? "none yet"}");
         if (device.LastError is not null) text.AppendLine($"Last error: {device.LastError}");
+        foreach (var reading in named)
+            if (reading.Warning is { } warning)
+                text.AppendLine($"WARNING: {reading.Label.Name} is {reading.Show(reading.History[^1])}, {warning}. Check the device and the scale setting.");
         text.AppendLine($"Readings over the last {seconds} s:");
-        foreach (var reading in named) text.AppendLine($"- {reading.Label.Name} ({reading.Address}): {Describe(reading, named)}");
+        foreach (var reading in named) text.AppendLine($"- {reading.Label.Name} ({reading.Address}): {Describe(reading, named)}{Limits(reading)}");
         if (unnamed.Count > 0) text.AppendLine($"- Registers without a name: {string.Join(", ", unnamed)}.");
         return text.ToString();
     }
@@ -55,6 +58,13 @@ public static class DeviceSnapshot
                (LikelyReason(r, all) ?? "Reason: unknown.");
     }
 
+    // Said for every reading, because a small model calls a value fine when nothing is written about it.
+    static string Limits(Reading r) =>
+        r.History.Count == 0 ? "" :
+        r.Warning is { } warning ? $" It is {warning}." :
+        r.Label.Limits is { } limits ? $" It is within its limits of {limits}." :
+        " No limits are set, so nobody can say if this is OK.";
+
     /// <summary>A setpoint-like register in the same unit that was moved the same way, if there is one.</summary>
     static string? LikelyReason(Reading r, List<Reading> all)
     {
@@ -75,6 +85,7 @@ public static class DeviceSnapshot
         public int Address => address;
         public RegisterLabel Label => label;
         public IReadOnlyList<Sample> History => history;
+        public string? Warning => history.Count == 0 ? null : label.Warning(history[^1].Value);
         public int Seconds { get; } = history.Count == 0 ? 0 : (int)(history[^1].Time - history[0].Time).TotalSeconds;
         public List<Change> Changes { get; } =
             [.. history.Zip(history.Skip(1), (from, to) => new Change(from, to)).Where(c => c.From.Value != c.To.Value)];

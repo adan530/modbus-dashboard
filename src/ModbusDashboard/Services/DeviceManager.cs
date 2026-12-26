@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace ModbusDashboard.Services;
 
 public enum RegisterType { Holding, Input }
@@ -9,6 +11,29 @@ public sealed class RegisterLabel
     public string Name { get; set; } = "";
     public double Scale { get; set; } = 1;
     public string Unit { get; set; } = "";
+    /// <summary>Lowest and highest normal value, after scaling. Leave out for no limit.</summary>
+    public double? Min { get; set; }
+    public double? Max { get; set; }
+
+    /// <summary>The limits as text, such as "1 to 3 bar", or null when none are set.</summary>
+    public string? Limits => (Min, Max) switch
+    {
+        (null, null) => null,
+        (_, null) => $"at least {Text(Min)}",
+        (null, _) => $"at most {Text(Max)}",
+        _ => $"{Min?.ToString(CultureInfo.InvariantCulture)} to {Text(Max)}"
+    };
+
+    /// <summary>What is wrong with a raw value, such as "above its limit of 3 bar", or null when it is fine.</summary>
+    public string? Warning(double raw)
+    {
+        var value = Math.Round(raw * Scale, 6);
+        if (value < Min || value > Max)
+            return $"{(value < Min ? "below" : "above")} its limit of {Text(value < Min ? Min : Max)}";
+        return null;
+    }
+
+    string Text(double? limit) => $"{limit?.ToString(CultureInfo.InvariantCulture)} {Unit}".Trim();
 }
 
 public sealed class DeviceConfig

@@ -16,6 +16,8 @@ runs on any laptop with **no hardware**.
 - **Live web UI**: Blazor Server pushes new readings to the browser every poll, no page refresh
 - **Robust polling**: each device polls on its own interval, shows clear errors when a device
   is unreachable, and reconnects by itself when it comes back
+- **Warnings**: give a register a lowest and highest normal value, and its row turns red when the
+  value goes outside. The AI mentions it too
 - **Writing setpoints**: change a holding register from the browser and watch the process respond
 - **AI integration**: ask a question in plain English and get an answer based on
   the live readings, using a local model or any OpenAI-compatible service
@@ -45,7 +47,9 @@ Open http://localhost:8080. Press Ctrl+C to stop.
 2. Click **Water temperature** to chart it.
 3. Under **Write a register**, pick **40010 · Setpoint**, enter `750` (75.0 °C) and press **Write**.
    The water temperature climbs toward the new setpoint and the pump speeds up.
-4. Add your own device with **Add device**: host or IP, port (usually 502), unit ID and register range.
+4. To see a warning, write `950` (95.0 °C) to the setpoint. The water temperature passes its limit of
+   90 °C and its row turns red. Limits are `Min` and `Max` in `appsettings.json`.
+5. Add your own device with **Add device**: host or IP, port (usually 502), unit ID and register range.
 
 ## Ask about a device (AI)
 

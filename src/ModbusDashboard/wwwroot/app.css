@@ -111,6 +111,9 @@ h3 { font-size: 15px; margin-bottom: 12px; }
 .registers tbody tr:hover { background: var(--panel-2); }
 .registers tbody tr.selected { background: #2a2414; }
 .registers tbody tr.selected td:first-child { color: var(--accent); }
+.registers tbody tr.alarm { background: #3b1d1d; }
+.registers tbody tr.alarm td:last-child { color: var(--bad); font-weight: 700; }
+.alarm-text { color: var(--bad); font-size: 13px; margin-left: 8px; }
 .registers .num { text-align: right; }
 
 .form { display: flex; flex-direction: column; gap: 12px; }

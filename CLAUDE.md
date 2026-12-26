@@ -25,6 +25,5 @@ Portfolio project for freelance clients. Shows: industrial protocols (Modbus TCP
 
 ## Ideas for v2
 - CSV export of logged values
-- Alarm thresholds per register with a coloured state
 - Modbus RTU over serial (USB-to-RS485)
 - Float32 / int32 values spread over two registers
